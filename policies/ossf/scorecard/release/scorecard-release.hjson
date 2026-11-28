@@ -1,0 +1,91 @@
+{
+    id: scorecard-release
+    meta: {
+        description:
+            '''
+            # scorecard release verification
+
+            Verifies the archives published in the releases of
+            https://github.com/ossf/scorecard through the SLSA provenance
+            attestation shipped with every release (`multiple.intoto.jsonl`).
+
+            The scorecard release workflow does not sign the provenance
+            itself: it hands the digests of the archives to the generic
+            generator of https://github.com/slsa-framework/slsa-github-generator,
+            a reusable workflow that produces and signs it. The provenance must
+            therefore be signed keyless (sigstore) by that generator, at a
+            version tag, running on GitHub Actions for the scorecard
+            repository. Only attestations from that signer are admitted, so a
+            missing, unsigned or foreign-signed provenance fails verification,
+            and so does one the generator signed for another repository.
+
+            The admitted provenance is then checked with the SLSA policies from
+            the community library in https://github.com/carabiner-dev/policies:
+            the artifact was built by the generator, with its generic build
+            type, from the scorecard repository.
+            '''
+        version: 1
+        frameworks: [
+            { id: "SLSA", name: "Supply-Chain Levels for Software Artifacts" }
+        ]
+    }
+
+    common: {
+        // Only provenance signed by the SLSA generic generator, on one of
+        // its version tags, in a run of the scorecard repository is
+        // admitted for evaluation.
+        identities: [
+            {
+                id: slsa-generic-generator-for-scorecard
+                sigstore: {
+                    issuerMatch: { exact: "https://token.actions.githubusercontent.com" }
+                    identityMatch: { regex: "^https://github\\.com/slsa-framework/slsa-github-generator/\\.github/workflows/generator_generic_slsa3\\.yml@refs/tags/v[0-9]+\\.[0-9]+\\.[0-9]+$" }
+                    sourceRepositoryUriMatch: { exact: "https://github.com/ossf/scorecard" }
+                }
+            }
+        ]
+
+        context: {
+            // The workflow that produced the provenance (the builder id
+            // pins it to a tag, which the policy accepts as a suffix).
+            builderId: { value: "https://github.com/slsa-framework/slsa-github-generator/.github/workflows/generator_generic_slsa3.yml" }
+
+            // Built with the generator's generic build type
+            buildType: { value: "https://github.com/slsa-framework/slsa-github-generator/generic@v1" }
+
+            // Built from the scorecard repository
+            buildPoint: { value: "git+https://github.com/ossf/scorecard" }
+        }
+    }
+
+    policies: [
+        {
+            id: slsa-has-attestation
+            source: {
+                location: { uri: "git+https://github.com/carabiner-dev/policies@38b963e3ece486af6502a454df9609bbc95abcbd#slsa/has-attestation.json" }
+            }
+            meta: { controls: [ { framework: "SLSA", class: "BUILD", id: "LEVEL_1" } ] }
+        }
+        {
+            id: slsa-builder-id
+            source: {
+                location: { uri: "git+https://github.com/carabiner-dev/policies@38b963e3ece486af6502a454df9609bbc95abcbd#slsa/slsa-builder-id.json" }
+            }
+            meta: { controls: [ { framework: "SLSA", class: "BUILD", id: "LEVEL_2" } ] }
+        }
+        {
+            id: slsa-build-type
+            source: {
+                location: { uri: "git+https://github.com/carabiner-dev/policies@38b963e3ece486af6502a454df9609bbc95abcbd#slsa/slsa-build-type.json" }
+            }
+            meta: { controls: [ { framework: "SLSA", class: "BUILD", id: "LEVEL_2" } ] }
+        }
+        {
+            id: slsa-build-point
+            source: {
+                location: { uri: "git+https://github.com/carabiner-dev/policies@38b963e3ece486af6502a454df9609bbc95abcbd#slsa/slsa-build-point.json" }
+            }
+            meta: { controls: [ { framework: "SLSA", class: "BUILD", id: "LEVEL_2" } ] }
+        }
+    ]
+}
